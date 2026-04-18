@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Hyrox">
+<title>Hyrox Training</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;width:100%;overflow:hidden;}
+body{font-family:'Inter',sans-serif;background:#F2F2F7;color:#1C1C1E;-webkit-tap-highlight-color:transparent;}
+::-webkit-scrollbar{display:none;}
+.ex-row:active{background:#E8E8ED!important;}
+.wbtn:active{background:#E8E8ED!important;}
+.dcell:active{opacity:0.7;}
+.sbtn:active{opacity:0.5;}
+.cbtn:active{opacity:0.8;}
+#view-list,#view-detail{
+  position:fixed;top:0;left:0;right:0;bottom:0;
+  overflow-y:scroll;-webkit-overflow-scrolling:touch;
+  background:#F2F2F7;
+}
+#view-detail{display:none;}
+.stickyH{position:sticky;top:0;z-index:100;background:#fff;border-bottom:1px solid #E5E5EA;}
+.safeb{padding-bottom:env(safe-area-inset-bottom,16px);}
+</style>
+</head>
+<body>
+<div id="view-list"></div>
+<div id="view-detail"></div>
+<script>
+// ── COLORS & LABELS ───────────────────────────────────────────────
+const C={
+  warmup:"#5AC8FA",pt:"#FF2D55",rehab_si:"#007AFF",rehab_hip:"#FF6B00",
+  push:"#AF52DE",pull:"#34C759",legs:"#FF9500",hyrox:"#FF3B30",
+  endurance:"#007AFF",recovery:"#8E8E93",cooldown:"#32ADE6"
+};
+const BL={
+  warmup:"Warm-Up",pt:"PT Protocol (Daily)",rehab_si:"SI Joint Rehab",
+  rehab_hip:"Hip Flexor Rehab",push:"Push — Chest / Shoulders / Triceps",
+  pull:"Pull — Back / Biceps",legs:"Legs — Quads / Glutes / Hamstrings",
+  hyrox:"Hyrox Station Work",endurance:"Endurance",
+  recovery:"Recovery",cooldown:"Cool-Down Stretch"
+};
+
+function gLink(n){return`https://www.google.com/search?q=how+to+do+${encodeURIComponent(n)}+exercise+form+tutorial`;}
+
+// ── SET TYPES ─────────────────────────────────────────────────────
+// Each exercise has a "setType" that controls how the detail view renders:
+// "standard"   — normal sets, log reps + weight each
+// "pyramid"    — sets have labels (heavy / heavier / heaviest / burnout)
+// "restpause"  — N rounds, each round = 3 mini-sets with breath rest
+// "compound"   — two exercises A+B, no rest between, log both
+// "ladder"     — descending rep ladder, log as one block
+// "stretch"    — hold for time, no weight
+// "cardio"     — duration/distance, no weight
+
+// ── PT LADDER ─────────────────────────────────────────────────────
+function makeLadder(){
+  const s=[];
+  for(let i=10;i>=1;i--){s.push({label:`${i} reps/side × 2`,reps:i});}
+  return s;
+}
+
+// ── PT BLOCK (same every day) ─────────────────────────────────────
+const PT={
+  type:"pt",
+  note:"PT-prescribed. Do before every workout. Kneeling stretch = rectus femoris (safe to stretch). Explosive marches retrain iliopsoas to fire cleanly so the tendon stops snapping. Ladder = 110 total reps.",
+  exercises:[
+    {
+      name:"Kneeling Quad / Hip Flexor Stretch",
+      setType:"stretch",
+      sets:[{label:"Left side",reps:30,unit:"s"},{label:"Right side",reps:30,unit:"s"}],
+      detail:"Kneeling lunge · grab back foot · neutral pelvis · hold 30s each side"
+    },
+    {
+      name:"Banded Hip Marches",
+      setType:"standard",
+      sets:[{label:"Left side",reps:10},{label:"Right side",reps:10}],
+      detail:"Standing · band around ankles · explosive knee drive up · 10 per side"
+    },
+    {
+      name:"Banded Clamshells",
+      setType:"standard",
+      sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15},{label:"Set 3",reps:15}],
+      detail:"Band above knees · top knee opens · pelvis stays still"
+    },
+    {
+      name:"Banded Glute Bridge Ladder",
+      setType:"ladder",
+      ladder:makeLadder(),
+      detail:"Band above knees · 3s hold at top · 10,10 → 9,9 → 8,8 → ... → 1,1 · 110 total reps"
+    },
+  ]
+};
+
+// ── COOLDOWNS ─────────────────────────────────────────────────────
+function cdEx(name,reps,unit,detail){return{name,setType:"stretch",sets:[{label:"Hold",reps,unit:unit||"s"}],detail};}
+function cdExSide(name,reps,detail){return{name,setType:"stretch",sets:[{label:"Left side",reps,unit:"s"},{label:"Right side",reps,unit:"s"}],detail};}
+
+const CD={
+  SUN:{note:"Full body mobility — take your time today.",exercises:[
+    cdEx("Child's Pose",60,"s","Arms extended · breathe into lower back"),
+    cdExSide("90/90 Hip Stretch",45,"Sit tall · rotate through hip"),
+    cdExSide("Supine Figure Four",45,"Piriformis and glute med release"),
+    cdEx("Cat-Cow",10,"reps","Full breath · slow · decompress spine"),
+    cdExSide("Thoracic Rotation",30,"Rotate through mid-back"),
+  ]},
+  MON:{note:"Upper body and hip flexor recovery after push.",exercises:[
+    cdEx("Doorway Chest Stretch",30,"s","Arms at 90° · open chest"),
+    cdExSide("Cross-Body Shoulder Stretch",30,"Rear delt and rotator cuff"),
+    cdExSide("Tricep Overhead Stretch",30,"Reach elbow behind head"),
+    cdExSide("Kneeling Quad / Hip Flexor Stretch",45,"Neutral pelvis · hold static"),
+    cdEx("Child's Pose",45,"s","Decompress spine after pressing"),
+    cdExSide("Supine Twist",30,"Gentle spinal rotation · SI joint reset"),
+  ]},
+  TUE:{note:"Hip and core recovery after endurance.",exercises:[
+    cdExSide("Supine Figure Four",45,"Glute med and piriformis"),
+    cdExSide("Knee-to-Chest Stretch",30,"Lower back and glute release"),
+    cdEx("Cat-Cow",10,"reps","Full breath · decompress after rowing"),
+    cdExSide("Calf Stretch",30,"Straight leg · wall stretch"),
+    cdExSide("Supine Twist",30,"SI joint reset"),
+  ]},
+  WED:{note:"Posterior chain recovery after pull session.",exercises:[
+    cdEx("Child's Pose",60,"s","Arms extended · lat stretch · decompress spine"),
+    cdExSide("Doorway Lat Stretch",30,"Arm overhead · lean away"),
+    cdExSide("Supine Figure Four",45,"Glute med after hip hinge work"),
+    cdExSide("Kneeling Quad / Hip Flexor Stretch",45,"Counteract hip flexion from deadlifts"),
+    cdExSide("Wrist Flexor Stretch",30,"Palm up · extend fingers · forearm release"),
+    cdExSide("Supine Twist",30,"SI joint reset"),
+  ]},
+  THU:{note:"Lower body recovery — quads, glutes, hamstrings all took a hit.",exercises:[
+    cdExSide("Standing Quad Stretch",45,"Hold wall · neutral pelvis"),
+    cdExSide("Kneeling Quad / Hip Flexor Stretch",45,"Priority after squats and lunges"),
+    cdExSide("Supine Figure Four",45,"Glute release after hip thrusts"),
+    cdExSide("Seated Hamstring Stretch",45,"Long sit · fold forward · spine long"),
+    cdExSide("Calf Stretch",30,"Wall · straight and bent knee"),
+    cdExSide("Supine Twist",30,"SI joint reset after heavy loading"),
+    cdEx("Child's Pose",60,"s","Full decompress after leg day"),
+  ]},
+  FRI:{note:"Full body reset after Hyrox hybrid.",exercises:[
+    cdEx("Doorway Chest Stretch",30,"s","Open chest after burpees"),
+    cdExSide("Kneeling Quad / Hip Flexor Stretch",45,"Essential after wall balls and pool run"),
+    cdExSide("Supine Figure Four",45,"Glute and piriformis release"),
+    cdExSide("Seated Hamstring Stretch",45,"Hamstring recovery after station work"),
+    cdEx("Child's Pose",60,"s","Full decompress"),
+    cdExSide("Supine Twist",30,"SI joint reset"),
+  ]},
+  SAT:{note:"Post-endurance — hips and lower back after long bike.",exercises:[
+    cdExSide("Supine Figure Four",45,"Counteract hip flexion from cycling"),
+    cdExSide("Kneeling Quad / Hip Flexor Stretch",45,"Priority after long bike — hip flexors shorten in saddle"),
+    cdExSide("Seated Hamstring Stretch",45,"Lengthen after repetitive pedaling"),
+    cdEx("Cat-Cow",10,"reps","Decompress lower back after long ride"),
+    cdExSide("Supine Twist",30,"SI joint reset · thoracic mobility"),
+    cdEx("Child's Pose",60,"s","Full decompress to finish"),
+  ]},
+};
+
+// ── WARMUPS ───────────────────────────────────────────────────────
+const WU={
+  SUN:{note:"Gentle mobility — recovery day.",exercises:[
+    {name:"90/90 Hip Rotations",setType:"standard",sets:[{label:"Both sides",reps:10}],detail:"Per side · slow controlled rotation"},
+    {name:"Cat-Cow",setType:"standard",sets:[{label:"Set 1",reps:10}],detail:"Full breath with each rep"},
+    {name:"Thoracic Rotation",setType:"standard",sets:[{label:"Each side",reps:8}],detail:"Per side · rotate through mid-back"},
+    {name:"Ankle Circles",setType:"standard",sets:[{label:"Each side",reps:10}],detail:"Per side · loosen ankles"},
+  ]},
+  MON:{note:"Open thoracic spine and shoulders before pressing.",exercises:[
+    {name:"Arm Circles",setType:"standard",sets:[{label:"Set 1",reps:15}],detail:"Forward + backward · progressively larger"},
+    {name:"Band Pull-Aparts",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15}],detail:"Straight arms · squeeze scapula together"},
+    {name:"Thoracic Extension over Foam Roller",setType:"stretch",sets:[{label:"Hold",reps:30,unit:"s"}],detail:"Mid-back only · open chest"},
+    {name:"Wall Slides",setType:"standard",sets:[{label:"Set 1",reps:10}],detail:"Back flat to wall · slow press overhead"},
+    {name:"Scapular Push-ups",setType:"standard",sets:[{label:"Set 1",reps:10}],detail:"Plank position · retract and protract only"},
+  ]},
+  TUE:{note:"Get blood moving before Zone 2 rowing.",exercises:[
+    {name:"Leg Swings",setType:"standard",sets:[{label:"Each side",reps:15}],detail:"Front/back then lateral"},
+    {name:"Hip Circles",setType:"standard",sets:[{label:"Each side",reps:10}],detail:"Standing · controlled"},
+    {name:"Arm Swings",setType:"standard",sets:[{label:"Set 1",reps:15}],detail:"Across body then overhead"},
+    {name:"Bodyweight Squat",setType:"standard",sets:[{label:"Set 1",reps:10}],detail:"3s descent · wake up hips"},
+  ]},
+  WED:{note:"Prime lats and hips before heavy pulling.",exercises:[
+    {name:"Dead Hang",setType:"stretch",sets:[{label:"Hold 1",reps:20,unit:"s"},{label:"Hold 2",reps:20,unit:"s"}],detail:"Bar hang · decompress spine · open lats"},
+    {name:"Band Pull-Aparts",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15}],detail:"Rear delt and rhomboid activation"},
+    {name:"Cat-Cow",setType:"standard",sets:[{label:"Set 1",reps:10}],detail:"Full breath with each rep"},
+    {name:"Hip Hinge (bodyweight)",setType:"standard",sets:[{label:"Set 1",reps:10}],detail:"Groove the pattern before deadlifts"},
+    {name:"Glute Bridge",setType:"standard",sets:[{label:"Set 1",reps:15}],detail:"Activate posterior chain"},
+  ]},
+  THU:{note:"Prime glutes and groove squat pattern before loading.",exercises:[
+    {name:"Stationary Bike",setType:"cardio",sets:[{label:"Warm-up",reps:5,unit:"min"}],detail:"Easy pace · raise core temp"},
+    {name:"Leg Swings",setType:"standard",sets:[{label:"Each side",reps:15}],detail:"Front/back and lateral"},
+    {name:"Bodyweight Squat",setType:"standard",sets:[{label:"Set 1",reps:10}],detail:"3s descent · feel the pattern before bar"},
+    {name:"Lateral Band Walk",setType:"standard",sets:[{label:"Each direction",reps:15}],detail:"Final glute med activation"},
+  ]},
+  FRI:{note:"Full body prep — Hyrox hybrid day.",exercises:[
+    {name:"Jumping Jacks",setType:"standard",sets:[{label:"Set 1",reps:30}],detail:"Raise heart rate and core temp"},
+    {name:"Leg Swings",setType:"standard",sets:[{label:"Each side",reps:15}],detail:"Front/back and lateral"},
+    {name:"Arm Circles",setType:"standard",sets:[{label:"Set 1",reps:15}],detail:"Forward + backward"},
+    {name:"Inchworm",setType:"standard",sets:[{label:"Set 1",reps:5}],detail:"Walk hands to plank · walk back · full chain"},
+  ]},
+  SAT:{note:"Gentle mobility before long Zone 2 session.",exercises:[
+    {name:"Hip Circles",setType:"standard",sets:[{label:"Each side",reps:10}],detail:"Loosen hips for cycling"},
+    {name:"Ankle Circles",setType:"standard",sets:[{label:"Each side",reps:10}],detail:"Prep for pedaling"},
+    {name:"Thoracic Rotation",setType:"standard",sets:[{label:"Each side",reps:8}],detail:"Avoid hunching on bike"},
+    {name:"Leg Swings",setType:"standard",sets:[{label:"Each side",reps:12}],detail:"Open hips before bike"},
+  ]},
+};
+
+// ── HELPER: make pyramid sets ─────────────────────────────────────
+function pyr(a,b,c,burnout){
+  return[
+    {label:"Set 1 — warm",reps:a,weight:0},
+    {label:"Set 2 — heavy",reps:b,weight:0},
+    {label:"Set 3 — heavier",reps:c,weight:0},
+    {label:"Set 4 — burnout (drop weight ~40%)",reps:burnout,weight:0},
+  ];
+}
+
+// ── HELPER: rest-pause exercise ───────────────────────────────────
+function rp(name,detail){
+  return{
+    name,setType:"restpause",
+    rounds:3,
+    // Each round = set of 10 → breathe → set of 10 → breathe → to failure
+    roundDetail:"Set 1: 10 reps → 3–5 deep breaths → Set 2: 10 reps → 3–5 deep breaths → Set 3: to failure · rerack · full rest · repeat",
+    sets:[
+      {label:"Round 1 — Set 1",reps:10,weight:0},
+      {label:"Round 1 — 3–5 breaths",reps:0,unit:"breaths"},
+      {label:"Round 1 — Set 2",reps:10,weight:0},
+      {label:"Round 1 — 3–5 breaths",reps:0,unit:"breaths"},
+      {label:"Round 1 — Set 3 (to failure)",reps:0,weight:0},
+      {label:"── Full rest 90s ──",reps:90,unit:"s rest"},
+      {label:"Round 2 — Set 1",reps:10,weight:0},
+      {label:"Round 2 — 3–5 breaths",reps:0,unit:"breaths"},
+      {label:"Round 2 — Set 2",reps:10,weight:0},
+      {label:"Round 2 — 3–5 breaths",reps:0,unit:"breaths"},
+      {label:"Round 2 — Set 3 (to failure)",reps:0,weight:0},
+      {label:"── Full rest 90s ──",reps:90,unit:"s rest"},
+      {label:"Round 3 — Set 1",reps:10,weight:0},
+      {label:"Round 3 — 3–5 breaths",reps:0,unit:"breaths"},
+      {label:"Round 3 — Set 2",reps:10,weight:0},
+      {label:"Round 3 — 3–5 breaths",reps:0,unit:"breaths"},
+      {label:"Round 3 — Set 3 (to failure)",reps:0,weight:0},
+    ],
+    detail
+  };
+}
+
+// ── HELPER: compound set (A+B no rest) ───────────────────────────
+function cpd(nameA,nameB,rounds,repsEach,detailA,detailB){
+  return{
+    name:`${nameA}  +  ${nameB}`,
+    setType:"compound",
+    nameA,nameB,detailA,detailB,
+    sets:Array.from({length:rounds},(_,i)=>({
+      label:`Round ${i+1}`,
+      repsA:repsEach,weightA:0,
+      repsB:repsEach,weightB:0,
+    })),
+    detail:`${rounds} rounds · A immediately into B · no rest between A and B · full rest between rounds`
+  };
+}
+
+// ── WEEK DATA ─────────────────────────────────────────────────────
+const WEEK=[
+  // ── SUNDAY ───────────────────────────────────────────────────────
+  {day:"SUN",label:"Recovery",tag:"recovery",duration:"30 min",blocks:[
+    {type:"warmup",note:WU.SUN.note,exercises:WU.SUN.exercises},
+    PT,
+    {type:"rehab_si",note:"Daily SI joint maintenance.",exercises:[
+      {name:"Diaphragmatic Breathing + TrA",setType:"standard",sets:[{label:"Set 1",reps:8},{label:"Set 2",reps:8}],detail:"4s in / 4s out · belly expands on inhale"},
+      {name:"Pelvic Tilts",setType:"standard",sets:[{label:"Set 1",reps:10}],detail:"Find and hold neutral spine"},
+      {name:"Cat-Cow",setType:"standard",sets:[{label:"Set 1",reps:10}],detail:"Full breath each rep"},
+    ]},
+    {type:"cooldown",note:CD.SUN.note,exercises:CD.SUN.exercises},
+  ]},
+
+  // ── MONDAY ───────────────────────────────────────────────────────
+  {day:"MON",label:"Push + Rehab",tag:"push",duration:"85 min",blocks:[
+    {type:"warmup",note:WU.MON.note,exercises:WU.MON.exercises},
+    PT,
+    {type:"rehab_si",note:"Inner unit online before heavy pressing.",exercises:[
+      {name:"Glute Bridge",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15}],detail:"3s hold at top"},
+      {name:"Dead Bug (modified)",setType:"standard",sets:[{label:"Set 1",reps:10},{label:"Set 2",reps:10}],detail:"Per side · right heel slide only · left max 60°"},
+    ]},
+    {type:"push",note:"Pyramid — heavy sets = mechanical tension (strength). 20-rep burnout = metabolic stress. Two hypertrophy mechanisms in one exercise.",exercises:[
+      {name:"Incline Dumbbell Press",setType:"pyramid",sets:pyr(10,8,6,20),detail:"Pyramid up sets 1–3 · drop weight ~40% for burnout · 3s eccentric"},
+    ]},
+    {type:"push",note:"REST PAUSE — stay on machine, 3–5 breaths only between mini-sets. 1 round = fail 3 times. Do 3 rounds total. Same weight all rounds.",exercises:[
+      rp("Smith High Incline Press","Pick a weight you fail around 20 reps · stay in machine · 3 breaths between mini-sets · that's 1 round · rest 90s · repeat × 3"),
+    ]},
+    {type:"push",note:"Ascending reps = pre-fatigue. By the time you hit 30 the muscle is as taxed with light weight as it was fresh with heavy.",exercises:[
+      {name:"Converging Machine Chest Press",setType:"pyramid",sets:[{label:"Set 1 — heavy",reps:8,weight:0},{label:"Set 2 — heavier",reps:6,weight:0},{label:"Set 3 — burnout",reps:20,weight:0}],detail:"Heavy for 8 and 6 · drop weight significantly for burnout"},
+      {name:"Dumbbell Side Lateral — Lats Flared",setType:"standard",sets:[{label:"Set 1",reps:10,weight:0},{label:"Set 2",reps:15,weight:0},{label:"Set 3",reps:20,weight:0},{label:"Set 4",reps:30,weight:0}],detail:"Lats flared · ascending reps = descending load · don't swing"},
+      {name:"Cable Side Lateral — Single Arm Behind Back",setType:"standard",sets:[{label:"Set 1",reps:20,weight:0},{label:"Set 2",reps:20,weight:0},{label:"Set 3",reps:20,weight:0}],detail:"Cable behind body · constant tension · per side"},
+    ]},
+    {type:"push",note:"Reverse grip shifts emphasis to upper chest and long head tricep — different fiber recruitment to standard press.",exercises:[
+      {name:"Smith Shoulder Press",setType:"pyramid",sets:[{label:"Set 1 — warm",reps:10,weight:0},{label:"Set 2 — heavy",reps:8,weight:0},{label:"Set 3 — burnout",reps:20,weight:0}],detail:"Controlled descent · drop weight for 20-rep burnout"},
+      {name:"Reverse Grip Smith Press",setType:"standard",sets:[{label:"Set 1",reps:10,weight:0},{label:"Set 2",reps:8,weight:0},{label:"Set 3",reps:20,weight:0},{label:"Set 4",reps:30,weight:0}],detail:"Supinated grip · upper chest emphasis · ascending reps"},
+    ]},
+    {type:"push",note:"COMPOUND SET — A immediately into B, zero rest between. That's 1 round. Rest 60s. Repeat × 3. Mechanical drop set — one angle fails, switch and keep tricep under tension.",exercises:[
+      cpd("DB Skulls — Full Stretch to Parallel","DB Skulls — 45 Degrees",3,20,"Lower to full stretch · extend to parallel not lockout","Arms at 45° · different angle keeps tricep working when first angle fails"),
+    ]},
+    {type:"hyrox",note:"After push — arms pre-fatigued = compromised state training.",exercises:[
+      {name:"SkiErg Intervals",setType:"cardio",sets:[{label:"Interval 1",reps:250,unit:"m"},{label:"Interval 2",reps:250,unit:"m"},{label:"Interval 3",reps:250,unit:"m"},{label:"Interval 4",reps:250,unit:"m"}],detail:"90s rest between · controlled pace · arms + hinge · don't blow up"},
+    ]},
+    {type:"cooldown",note:CD.MON.note,exercises:CD.MON.exercises},
+  ]},
+
+  // ── TUESDAY ──────────────────────────────────────────────────────
+  {day:"TUE",label:"Endurance + Core",tag:"endurance",duration:"65 min",blocks:[
+    {type:"warmup",note:WU.TUE.note,exercises:WU.TUE.exercises},
+    PT,
+    {type:"endurance",note:"Zone 2 only — conversational pace throughout. Rowing carries directly to Hyrox row station.",exercises:[
+      {name:"Rowing Machine (erg)",setType:"cardio",sets:[{label:"Zone 2 row",reps:25,unit:"min"}],detail:"Damper 4–6 · legs drive first · consistent 500m splits · conversational pace"},
+      {name:"Pool Running",setType:"cardio",sets:[{label:"Aqua jog",reps:15,unit:"min"}],detail:"Flotation belt · upright posture · mimic land running form"},
+    ]},
+    {type:"rehab_si",note:"Multifidus atrophies fastest with SI pain — priority.",exercises:[
+      {name:"Multifidus Activation",setType:"standard",sets:[{label:"Set 1",reps:10},{label:"Set 2",reps:10},{label:"Set 3",reps:10}],detail:"5s holds · prone · swell beside spine without moving"},
+      {name:"Side Plank",setType:"stretch",sets:[{label:"Left side",reps:30,unit:"s"},{label:"Right side",reps:30,unit:"s"},{label:"Left side",reps:30,unit:"s"},{label:"Right side",reps:30,unit:"s"}],detail:"From knees · straight line · bottom glute on"},
+      {name:"Bird Dog",setType:"standard",sets:[{label:"Set 1",reps:10},{label:"Set 2",reps:10},{label:"Set 3",reps:10}],detail:"Per side · 3s hold · hips level throughout"},
+    ]},
+    {type:"cooldown",note:CD.TUE.note,exercises:CD.TUE.exercises},
+  ]},
+
+  // ── WEDNESDAY ────────────────────────────────────────────────────
+  {day:"WED",label:"Pull + Hip Rehab",tag:"pull",duration:"85 min",blocks:[
+    {type:"warmup",note:WU.WED.note,exercises:WU.WED.exercises},
+    PT,
+    {type:"rehab_si",note:"Quick SI reset before heavy pulling.",exercises:[
+      {name:"Glute Bridge",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15}],detail:"3s hold"},
+      {name:"Clamshells",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15}],detail:"Per side · pelvis still"},
+    ]},
+    {type:"pull",note:"Pyramid — heaviest compound first when CNS is fresh. Double overhand only with SI joint instability — no mixed grip.",exercises:[
+      {name:"Trap Bar Deadlift",setType:"pyramid",sets:pyr(10,8,6,20),detail:"Double overhand only · pyramid up · 20-rep burnout drives metabolic stress"},
+    ]},
+    {type:"pull",note:"REST PAUSE on lat pulldown — stay strapped in, 3–5 breaths between mini-sets. 1 round = fail 3 times. 3 rounds total. Lats are the primary Hyrox row muscle.",exercises:[
+      rp("V-Bar Lat Pulldown","Pick weight you fail around 20 reps · stay strapped in · 3–5 breaths between mini-sets · that's 1 round · rest 90s · repeat × 3"),
+    ]},
+    {type:"pull",note:"High elbow = upper back/rear delt. Drop to standard row = mid-back. Two angles, more complete stimulus.",exercises:[
+      {name:"Machine High Elbow Row",setType:"standard",sets:[{label:"Set 1",reps:10,weight:0},{label:"Set 2",reps:15,weight:0},{label:"Set 3",reps:15,weight:0}],detail:"Elbows above shoulder height · squeeze rhomboids · ascending reps"},
+      {name:"Chest-Supported DB Row",setType:"pyramid",sets:[{label:"Set 1 — warm",reps:10,weight:0},{label:"Set 2 — heavy",reps:8,weight:0},{label:"Set 3 — burnout",reps:20,weight:0}],detail:"Chest on incline bench · elbow to ceiling · no momentum"},
+    ]},
+    {type:"pull",note:"Ascending rep scheme — same pre-fatigue logic. By set 3 lighter load = same stimulus as heavy load fresh.",exercises:[
+      {name:"Dumbbell Curl — Full Supination",setType:"standard",sets:[{label:"Set 1",reps:10,weight:0},{label:"Set 2",reps:15,weight:0},{label:"Set 3",reps:20,weight:0},{label:"Set 4",reps:30,weight:0}],detail:"Supinate fully at top · no swing · ascending reps"},
+      {name:"Cable Curl — Behind the Body",setType:"standard",sets:[{label:"Set 1",reps:20,weight:0},{label:"Set 2",reps:20,weight:0},{label:"Set 3",reps:20,weight:0}],detail:"Cable behind body · constant tension · long head stretch at bottom"},
+    ]},
+    {type:"pull",note:"COMPOUND SET — wide grip immediately into close grip, zero rest. That's 1 round. Rest 60s. Repeat × 3.",exercises:[
+      cpd("Seated Cable Row — Wide Grip","Seated Cable Row — Close Grip",3,20,"Wide grip · elbows out · upper back","Close grip · elbows in · mid-back · no rest from wide"),
+    ]},
+    {type:"rehab_hip",note:"Pain ≤ 5/10 during is acceptable.",exercises:[
+      {name:"Eccentric Hip Flexor Lowering",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15},{label:"Set 3",reps:15}],detail:"3s eccentric · banded · neutral pelvis the whole time"},
+      {name:"Femoral Nerve Slider",setType:"standard",sets:[{label:"Left side",reps:12},{label:"Right side",reps:12}],detail:"Sidelying · hip extends back as knee flexes · smooth and controlled"},
+    ]},
+    {type:"hyrox",note:"Don't go too hard — costs more than it gains on the runs.",exercises:[
+      {name:"Row Ergometer Intervals",setType:"cardio",sets:[{label:"Interval 1",reps:250,unit:"m"},{label:"Interval 2",reps:250,unit:"m"},{label:"Interval 3",reps:250,unit:"m"},{label:"Interval 4",reps:250,unit:"m"}],detail:"90s rest between · legs drive first · moderate pace"},
+    ]},
+    {type:"cooldown",note:CD.WED.note,exercises:CD.WED.exercises},
+  ]},
+
+  // ── THURSDAY ─────────────────────────────────────────────────────
+  {day:"THU",label:"Legs + Lower Hyrox",tag:"legs",duration:"90 min",blocks:[
+    {type:"warmup",note:WU.THU.note,exercises:WU.THU.exercises},
+    PT,
+    {type:"rehab_si",note:"Glute activation before loading — non-negotiable on leg day.",exercises:[
+      {name:"Glute Bridge",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15}],detail:"Activate glutes before squats"},
+      {name:"Clamshells",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15}],detail:"Glute med warm-up · pelvis still"},
+    ]},
+    {type:"legs",note:"Pyramid — 10/8/6 builds strength, 20-rep burnout drives metabolic stress. Two mechanisms, one exercise. The 20-rep burnout specifically mimics the fatigue of Hyrox wall balls.",exercises:[
+      {name:"Barbell Back Squat",setType:"pyramid",sets:pyr(10,8,6,20),detail:"High bar · pyramid up weight · 20-rep burnout moderate weight · no butt wink"},
+    ]},
+    {type:"legs",note:"REST PAUSE on leg press — quads pre-fatigued from squats. 1 round = fail 3 times. 3 rounds total. Same stimulus as wall balls in the final 10 minutes of a Hyrox race.",exercises:[
+      rp("Leg Press","Feet shoulder width · full depth · pick weight you fail around 20 reps · stay in the machine · 3–5 breaths between mini-sets · that's 1 round · rest 90s · repeat × 3"),
+    ]},
+    {type:"legs",note:"Posterior chain — glutes drive the sled. Pyramid on hip thrust, ascending reps on split squat.",exercises:[
+      {name:"Barbell Hip Thrust",setType:"pyramid",sets:pyr(10,8,8,20),detail:"Pyramid up · ribs down · full glute lockout at top · 20-rep burnout"},
+      {name:"Bulgarian Split Squat",setType:"standard",sets:[{label:"Set 1 (10/side)",reps:10,weight:0},{label:"Set 2 (10/side)",reps:10,weight:0},{label:"Set 3 (15/side)",reps:15,weight:0}],detail:"Per side · goblet hold · ascending reps · rear knee close to floor"},
+    ]},
+    {type:"legs",note:"COMPOUND SET — seated immediately into lying, zero rest between. That's 1 round. Rest 60s. Repeat × 3. Seated = upper hamstring tie-in. Lying = mid belly. Both matter for lunges and running.",exercises:[
+      cpd("Seated Hamstring Curl","Lying Hamstring Curl",3,15,"Slow eccentric · full range · go until you can't","Immediately after seated · different fiber recruitment · same weight"),
+    ]},
+    {type:"hyrox",note:"On tired legs = race-specific. The compound set was your bridge into this. Don't set the ball down.",exercises:[
+      {name:"Sled Push",setType:"cardio",sets:[{label:"Run 1",reps:20,unit:"m"},{label:"Run 2",reps:20,unit:"m"},{label:"Run 3",reps:20,unit:"m"},{label:"Run 4",reps:20,unit:"m"}],detail:"4 × 20m · moderate load · drive through legs · low hips · 90s rest"},
+      {name:"Sandbag Lunges",setType:"standard",sets:[{label:"Set 1",reps:20},{label:"Set 2",reps:20},{label:"Set 3",reps:20}],detail:"Alternate legs · long stride · sandbag on shoulder"},
+      {name:"Wall Balls",setType:"standard",sets:[{label:"Set 1",reps:20},{label:"Set 2",reps:20},{label:"Set 3",reps:20},{label:"Set 4",reps:20}],detail:"6–9 kg · squat to throw · don't set down · this is race simulation"},
+    ]},
+    {type:"rehab_si",note:"Reset after heavy loading — do not skip.",exercises:[
+      {name:"Dead Bug (modified)",setType:"standard",sets:[{label:"Set 1",reps:10},{label:"Set 2",reps:10}],detail:"Right heel slide only · left leg max 60° · back flat"},
+      {name:"Multifidus Activation",setType:"standard",sets:[{label:"Set 1",reps:10},{label:"Set 2",reps:10}],detail:"5s holds · swell beside spine without moving"},
+    ]},
+    {type:"cooldown",note:CD.THU.note,exercises:CD.THU.exercises},
+  ]},
+
+  // ── FRIDAY ───────────────────────────────────────────────────────
+  {day:"FRI",label:"Hyrox Hybrid + Rehab",tag:"hyrox",duration:"75 min",blocks:[
+    {type:"warmup",note:WU.FRI.note,exercises:WU.FRI.exercises},
+    PT,
+    {type:"hyrox",note:"Phase 1: pool run replaces land running. Running under fatigue is the defining Hyrox skill — train it every week.",exercises:[
+      {name:"Burpee Broad Jumps",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15},{label:"Set 3",reps:15},{label:"Set 4",reps:15}],detail:"Step-up technique · steady pace beats explosive · 90s rest between"},
+      {name:"Pool Run or Walk/Jog",setType:"cardio",sets:[{label:"Interval 1",reps:3,unit:"min"},{label:"Interval 2",reps:3,unit:"min"},{label:"Interval 3",reps:3,unit:"min"},{label:"Interval 4",reps:3,unit:"min"}],detail:"90s rest between · moderate effort · maintain form"},
+      {name:"Wall Balls → Pool Run (no rest)",setType:"standard",sets:[{label:"Round 1 — 15 wall balls",reps:15},{label:"Round 1 — 2 min pool run",reps:2},{label:"Round 2 — 15 wall balls",reps:15},{label:"Round 2 — 2 min pool run",reps:2},{label:"Round 3 — 15 wall balls",reps:15},{label:"Round 3 — 2 min pool run",reps:2}],detail:"Zero rest between wall balls and pool run · full rest between rounds · compromised running simulation"},
+    ]},
+    {type:"rehab_si",note:"Full SI protocol after hybrid session.",exercises:[
+      {name:"Glute Bridge",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15},{label:"Set 3",reps:15}],detail:"3s hold"},
+      {name:"Bird Dog",setType:"standard",sets:[{label:"Set 1",reps:10},{label:"Set 2",reps:10},{label:"Set 3",reps:10}],detail:"Per side · 3s hold · hips level"},
+      {name:"Side Plank",setType:"stretch",sets:[{label:"Left side",reps:30,unit:"s"},{label:"Right side",reps:30,unit:"s"},{label:"Left side",reps:30,unit:"s"},{label:"Right side",reps:30,unit:"s"}],detail:"Per side · from knees"},
+      {name:"Dead Bug (modified)",setType:"standard",sets:[{label:"Set 1",reps:10},{label:"Set 2",reps:10},{label:"Set 3",reps:10}],detail:"Per side"},
+    ]},
+    {type:"rehab_hip",note:"Eccentric loading after hybrid — hip flexors pre-fatigued = compromised rehab stimulus.",exercises:[
+      {name:"Eccentric Hip Flexor Lowering",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15},{label:"Set 3",reps:15}],detail:"3s eccentric · banded · neutral pelvis"},
+      {name:"Femoral Nerve Slider",setType:"standard",sets:[{label:"Left side",reps:12},{label:"Right side",reps:12}],detail:"Sidelying · smooth and controlled"},
+    ]},
+    {type:"cooldown",note:CD.FRI.note,exercises:CD.FRI.exercises},
+  ]},
+
+  // ── SATURDAY ─────────────────────────────────────────────────────
+  {day:"SAT",label:"Long Endurance",tag:"endurance",duration:"80–110 min",blocks:[
+    {type:"warmup",note:WU.SAT.note,exercises:WU.SAT.exercises},
+    PT,
+    {type:"endurance",note:"80% of elite Hyrox training is Zone 2. This is your weekly aerobic engine session. Phase 1: bike only. Phase 2+: bike then walk/jog brick.",exercises:[
+      {name:"Steady-State Bike",setType:"cardio",sets:[{label:"Zone 2 ride",reps:60,unit:"min"}],detail:"Zone 2 · RPE 5–6 · stand out of saddle every 15 min · upright position"},
+      {name:"Walk/Jog Brick (Phase 2+)",setType:"cardio",sets:[{label:"Brick session",reps:30,unit:"min"}],detail:"5 min walk / 1 min jog alternating · pain-free only · stop if hip flexor speaks up"},
+    ]},
+    {type:"rehab_si",note:"Long sessions load the SI joint. Reset before inflammation sets in.",exercises:[
+      {name:"Glute Bridge",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15}],detail:"Immediate post-session reset"},
+      {name:"Clamshells",setType:"standard",sets:[{label:"Set 1",reps:15},{label:"Set 2",reps:15}],detail:"Per side"},
+      {name:"Multifidus Activation",setType:"standard",sets:[{label:"Set 1",reps:10},{label:"Set 2",reps:10}],detail:"5s holds"},
+    ]},
+    {type:"cooldown",note:CD.SAT.note,exercises:CD.SAT.exercises},
+  ]},
+];
+
+// ── STORAGE ───────────────────────────────────────────────────────
+function getWK(o){const n=new Date();const s=new Date(n);s.setDate(n.getDate()-n.getDay()+o*7);const y=s.getFullYear();const st=new Date(y,0,1);const wn=Math.ceil(((s-st)/86400000+st.getDay()+1)/7);return`${y}-W${String(wn).padStart(2,'0')}`;}
+function sKey(o,d,n){return`sess:${getWK(o)}:${d}:${n.replace(/[^a-zA-Z0-9]/g,'_').slice(0,40)}`;}
+function load(o,d,n){try{const v=localStorage.getItem(sKey(o,d,n));return v?JSON.parse(v):null;}catch(e){return null;}}
+function save(o,d,n,data){try{localStorage.setItem(sKey(o,d,n),JSON.stringify(data));}catch(e){}}
+function prevW(d,n,co){
+  try{
+    const safe=n.replace(/[^a-zA-Z0-9]/g,'_').slice(0,40);
+    const ck=getWK(co);let best=null;
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(!k||!k.startsWith('sess:')||!k.includes(`:${d}:${safe}`))continue;
+      const pts=k.split(':');if(pts.length<4)continue;
+      const wk=pts[1];if(wk>=ck)continue;
+      const data=JSON.parse(localStorage.getItem(k)||'[]');
+      const mw=Math.max(0,...data.map(s=>s.weight||s.weightA||0));
+      if(mw>0&&(!best||wk>best.weekKey)){best={weight:mw,weekKey:wk};}
+    }
+    return best;
+  }catch(e){return null;}
+}
+
+// ── DATE HELPERS ──────────────────────────────────────────────────
+const MO=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function getSun(o){const n=new Date();const s=new Date(n);s.setDate(n.getDate()-n.getDay()+o*7);return s;}
+function getWD(o){const s=getSun(o);return Array.from({length:7},(_,i)=>{const d=new Date(s);d.setDate(s.getDate()+i);return d;});}
+function fmtR(o){const d=getWD(o);const s=d[0],e=d[6];if(s.getMonth()===e.getMonth())return`${MO[s.getMonth()]} ${s.getDate()}–${e.getDate()}, ${e.getFullYear()}`;return`${MS[s.getMonth()]} ${s.getDate()} – ${MS[e.getMonth()]} ${e.getDate()}, ${e.getFullYear()}`;}
+function fmtWK(w){if(!w)return'';const[y,wn]=w.split('-W');return`Wk ${parseInt(wn)}, ${y}`;}
+function rSum(sets){
+  if(!sets||!sets.length)return'';
+  const labels=sets.filter(s=>!s.unit||s.unit==='reps'||s.unit==='per side').map(s=>s.reps).filter(Boolean);
+  if(labels.length===0)return sets[0]?.label||'';
+  const unique=[...new Set(labels)];
+  if(unique.length<=3)return sets.map(s=>s.label||s.reps).join(' → ').slice(0,60);
+  return`${sets.length} sets`;
+}
+
+// ── STATE ─────────────────────────────────────────────────────────
+let ST={view:'list',wo:0,sd:new Date().getDay(),ex:null,col:null,sets:null,as:0,pw:null,_listDirty:true};
+
+// ── DOM HELPER ────────────────────────────────────────────────────
+function h(tag,attrs,...ch){
+  const el=document.createElement(tag);
+  if(attrs)Object.entries(attrs).forEach(([k,v])=>{
+    if(k==='style'&&typeof v==='object'){Object.assign(el.style,v);}
+    else if(k==='className'){el.className=v;}
+    else if(k.startsWith('on')&&typeof v==='function'){el.addEventListener(k.slice(2).toLowerCase(),v);}
+    else if(['href','target','rel'].includes(k)){el[k]=v;}
+    else{el.setAttribute(k,v);}
+  });
+  ch.flat(Infinity).forEach(c=>{if(c==null||c===false)return;el.appendChild(typeof c==='string'||typeof c==='number'?document.createTextNode(String(c)):c);});
+  return el;
+}
+
+// ── RENDER DETAIL (exercise detail view) ─────────────────────────
+function openEx(ex,color){
+  const saved=load(ST.wo,ST.sd,ex.name);
+  let sets;
+  if(ex.setType==='restpause'){
+    sets=saved||ex.sets.map(s=>({...s,weight:0,repsDone:s.reps,done:false}));
+  } else if(ex.setType==='compound'){
+    sets=saved||ex.sets.map(s=>({...s,done:false}));
+  } else if(ex.setType==='ladder'){
+    sets=saved||ex.ladder.map(s=>({...s,done:false}));
+  } else {
+    sets=saved||ex.sets.map(s=>({...s,weight:s.weight||0,done:false}));
+  }
+  const pw=prevW(ST.sd,ex.name,ST.wo);
+  ss({view:'detail',ex,col:color,sets,as:0,pw});
+}
+
+function renderDetail(){
+  const {ex,col,sets,as,pw,wo,sd}=ST;
+  const isRO=wo!==0;
+  const allDone=sets.every(s=>s.done);
+  const doneCount=sets.filter(s=>s.done).length;
+
+  function adj(i,field,delta){
+    const next=sets.map((s,j)=>j!==i?s:{...s,[field]:Math.max(0,(s[field]||0)+delta)});
+    save(wo,sd,ex.name,next);ss({sets:next});
+  }
+  function tog(i){
+    const next=sets.map((s,j)=>j!==i?s:{...s,done:!s.done});
+    save(wo,sd,ex.name,next);
+    ss({sets:next,as:i<sets.length-1?i+1:i});
+  }
+
+  // Header
+  const hdr=h('div',{style:{background:'#fff',borderBottom:'1px solid #E5E5EA',padding:'16px 20px 14px'}},
+    h('button',{onClick:()=>ss({view:'list'}),style:{background:'none',border:'none',cursor:'pointer',fontSize:'15px',color:'#007AFF',fontFamily:'inherit',padding:'0',marginBottom:'12px'}},'‹ Back to workout'),
+    h('div',{style:{fontSize:'22px',fontWeight:700,color:'#1C1C1E',lineHeight:1.2}},ex.name),
+    ex.detail?h('div',{style:{fontSize:'13px',color:'#8E8E93',marginTop:'6px',lineHeight:1.5,padding:'8px 12px',background:'#F9F9F9',borderRadius:'8px',borderLeft:`3px solid ${col}`}},ex.detail):null,
+    h('div',{style:{display:'flex',alignItems:'center',gap:'10px',marginTop:'10px',flexWrap:'wrap'}},
+      h('a',{href:gLink(ex.name),target:'_blank',rel:'noopener noreferrer',style:{fontSize:'13px',color:'#007AFF',textDecoration:'none'}},'How to do this ↗'),
+      pw?h('div',{style:{background:'#FF950015',border:'1px solid #FF950040',borderRadius:'8px',padding:'3px 10px',fontSize:'11px',fontWeight:600,color:'#FF9500',fontFamily:"'JetBrains Mono',monospace"}},pw.weight+' lb · '+fmtWK(pw.weekKey)):null,
+      isRO?h('div',{style:{background:'#8E8E9318',border:'1px solid #8E8E9340',borderRadius:'8px',padding:'3px 10px',fontSize:'11px',fontWeight:600,color:'#8E8E93'}},'Past session · read only'):null
+    ),
+    // Special instruction banner for rest-pause
+    ex.setType==='restpause'?h('div',{style:{marginTop:'10px',background:'#FF2D5510',border:'1px solid #FF2D5530',borderRadius:'10px',padding:'10px 12px'}},
+      h('div',{style:{fontSize:'12px',fontWeight:700,color:'#FF2D55',marginBottom:'4px'}},'HOW REST-PAUSE WORKS'),
+      h('div',{style:{fontSize:'11px',color:'#555',lineHeight:1.6}},
+        '1 round = Set 1 (10 reps) → 3–5 deep breaths → Set 2 (10 reps) → 3–5 deep breaths → Set 3 (to failure)\n'+
+        'Rest 90s between rounds. Do 3 rounds total. Same weight throughout.'
+      )
+    ):null,
+    ex.setType==='compound'?h('div',{style:{marginTop:'10px',background:'#AF52DE10',border:'1px solid #AF52DE30',borderRadius:'10px',padding:'10px 12px'}},
+      h('div',{style:{fontSize:'12px',fontWeight:700,color:'#AF52DE',marginBottom:'4px'}},'HOW COMPOUND SETS WORK'),
+      h('div',{style:{fontSize:'11px',color:'#555',lineHeight:1.6}},`A (${ex.nameA}) immediately into B (${ex.nameB}) with zero rest between. That's 1 round. Rest 60s. Repeat × ${ex.sets.length}.`)
+    ):null,
+    ex.setType==='ladder'?h('div',{style:{marginTop:'10px',background:'#FF2D5510',border:'1px solid #FF2D5530',borderRadius:'10px',padding:'10px 12px'}},
+      h('div',{style:{fontSize:'12px',fontWeight:700,color:'#FF2D55',marginBottom:'4px'}},'LADDER: 10,10 → 9,9 → ... → 1,1'),
+      h('div',{style:{fontSize:'11px',color:'#555',lineHeight:1.6}},'Do each rep count twice (both sides). 3s hold at top. 110 total reps. Continuous — minimal rest between steps.')
+    ):null,
+    !isRO?h('div',{style:{marginTop:'12px'}},
+      h('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:'4px'}},
+        h('div',{style:{fontSize:'11px',color:'#8E8E93'}},doneCount+' of '+sets.length+' done'),
+        allDone?h('div',{style:{fontSize:'11px',fontWeight:700,color:'#34C759'}},'Complete ✓'):null
+      ),
+      h('div',{style:{height:'4px',background:'#E5E5EA',borderRadius:'2px',overflow:'hidden'}},
+        h('div',{style:{height:'100%',borderRadius:'2px',background:allDone?'#34C759':col,width:`${(doneCount/sets.length)*100}%`,transition:'width 0.3s'}},''  )
+      )
+    ):null
+  );
+
+  // Set rows
+  const setRows=sets.map((set,i)=>{
+    const isActive=ST.as===i&&!set.done&&!isRO;
+    const isSep=set.unit==='s rest'||set.unit==='breaths'; // separator rows
+
+    if(isSep){
+      return h('div',{style:{textAlign:'center',padding:'8px 20px',background:'#F9F9F9',borderBottom:'1px solid #F0F0F0'}},
+        h('span',{style:{fontSize:'11px',fontWeight:600,color:'#8E8E93',fontFamily:"'JetBrains Mono',monospace"}},
+          set.unit==='s rest'?`── Rest ${set.reps}s ──`:`── ${set.label} ──`
+        )
+      );
+    }
+
+    // Compound set row
+    if(ex.setType==='compound'){
+      return h('div',{style:{marginBottom:'6px'}},
+        h('div',{onClick:()=>!isRO&&ss({as:ST.as===i?-1:i}),style:{padding:'12px 20px',background:'#fff',borderLeft:`4px solid ${set.done?'#34C759':col}`,cursor:isRO?'default':'pointer'}},
+          h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},
+            h('div',{style:{fontSize:'16px',fontWeight:600,color:'#1C1C1E'}},set.label),
+            set.done?h('div',{style:{width:'26px',height:'26px',borderRadius:'50%',background:'#34C759',display:'flex',alignItems:'center',justifyContent:'center'}},h('span',{style:{color:'#fff',fontSize:'13px'}},'✓')):
+            h('div',{style:{fontFamily:"'JetBrains Mono',monospace",fontSize:'12px',color:'#8E8E93'}},`A: ${set.repsA}r ${set.weightA}lb  |  B: ${set.repsB}r ${set.weightB}lb`)
+          ),
+          h('div',{style:{fontSize:'11px',color:col,fontWeight:600,marginTop:'3px'}},'A → B  ·  zero rest between')
+        ),
+        isActive?h('div',{style:{background:'#fff',padding:'12px 20px 16px',borderLeft:`4px solid ${col}`}},
+          h('div',{style:{fontSize:'12px',fontWeight:700,color:'#555',marginBottom:'10px'}},`A: ${ex.nameA}`),
+          h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px',marginBottom:'14px'}},
+            makeCounter('Reps A',set.repsA,(d)=>adj(i,'repsA',d),1,false,col),
+            makeCounter('lb A',set.weightA,(d)=>adj(i,'weightA',d),5,true,col)
+          ),
+          h('div',{style:{fontSize:'12px',fontWeight:700,color:'#555',marginBottom:'10px'}},`B: ${ex.nameB}`),
+          h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'10px',marginBottom:'14px'}},
+            makeCounter('Reps B',set.repsB,(d)=>adj(i,'repsB',d),1,false,col),
+            makeCounter('lb B',set.weightB,(d)=>adj(i,'weightB',d),5,true,col)
+          ),
+          h('button',{className:'cbtn',onClick:()=>tog(i),style:{width:'100%',padding:'14px',borderRadius:'12px',background:col,border:'none',cursor:'pointer',fontSize:'15px',fontWeight:700,color:'#fff',fontFamily:'inherit'}},`Log ${set.label} ✓`)
+        ):null
+      );
+    }
+
+    // Ladder row
+    if(ex.setType==='ladder'){
+      return h('div',{style:{marginBottom:'4px'}},
+        h('div',{onClick:()=>!isRO&&ss({as:ST.as===i?-1:i}),style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'10px 20px',background:'#fff',borderLeft:`4px solid ${set.done?'#34C759':col}`,cursor:isRO?'default':'pointer'}},
+          h('div',{style:{fontSize:'14px',fontWeight:600,color:'#1C1C1E'}},set.label),
+          set.done?h('span',{style:{color:'#34C759',fontSize:'16px'}},'✓'):h('span',{style:{color:'#C7C7CC',fontSize:'16px'}},'›')
+        ),
+        isActive?h('div',{style:{background:'#fff',padding:'8px 20px 14px',borderLeft:`4px solid ${col}`}},
+          h('button',{className:'cbtn',onClick:()=>tog(i),style:{width:'100%',padding:'12px',borderRadius:'10px',background:col,border:'none',cursor:'pointer',fontSize:'14px',fontWeight:700,color:'#fff',fontFamily:'inherit'}},`Done — ${set.label} ✓`)
+        ):null
+      );
+    }
+
+    // Standard / pyramid / stretch / cardio row
+    const showWeight=ex.setType!=='stretch'&&ex.setType!=='cardio'&&(set.unit!=='breaths'&&set.unit!=='s rest');
+    return h('div',{style:{marginBottom:'6px'}},
+      h('div',{onClick:()=>!isRO&&ss({as:ST.as===i?-1:i}),style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'14px 20px',background:'#fff',borderLeft:`4px solid ${set.done?'#34C759':col}`,cursor:isRO?'default':'pointer'}},
+        h('div',null,
+          h('div',{style:{fontSize:'16px',fontWeight:600,color:'#1C1C1E'}},set.label||`Set ${i+1}`),
+          set.done&&showWeight?h('div',{style:{fontFamily:"'JetBrains Mono',monospace",fontSize:'12px',color:'#34C759',fontWeight:700,marginTop:'2px'}},(set.repsDone||set.reps)+' reps'+(set.weight>0?' · '+set.weight+' lb':'')):null
+        ),
+        set.done?h('div',{style:{width:'26px',height:'26px',borderRadius:'50%',background:'#34C759',display:'flex',alignItems:'center',justifyContent:'center'}},h('span',{style:{color:'#fff',fontSize:'13px'}},'✓')):
+        h('div',{style:{fontFamily:"'JetBrains Mono',monospace",fontSize:'12px',color:'#8E8E93'}},
+          set.reps?(set.reps+(set.unit&&set.unit!=='reps'?' '+set.unit:' reps')+(showWeight&&set.weight>0?' · '+set.weight+' lb':'')):'to failure'
+        )
+      ),
+      isActive?h('div',{style:{background:'#fff',padding:'0 20px 16px',borderLeft:`4px solid ${col}`}},
+        showWeight?h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'12px',marginBottom:'14px'}},
+          makeCounter(set.unit&&set.unit!=='reps'?set.unit:'reps',set.repsDone||set.reps,(d)=>adj(i,'repsDone',d),1,false,col),
+          makeCounter('lb',set.weight||0,(d)=>adj(i,'weight',d),5,true,col)
+        ):null,
+        pw&&showWeight?h('div',{style:{background:'#FF950010',border:'1px solid #FF950030',borderRadius:'8px',padding:'6px 12px',marginBottom:'12px',fontSize:'12px',color:'#FF9500',fontFamily:"'JetBrains Mono',monospace"}},'Last logged: '+pw.weight+' lb ('+fmtWK(pw.weekKey)+')'):null,
+        h('button',{className:'cbtn',onClick:()=>tog(i),style:{width:'100%',padding:'14px',borderRadius:'12px',background:col,border:'none',cursor:'pointer',fontSize:'15px',fontWeight:700,color:'#fff',fontFamily:'inherit'}},`Log Set ${i+1} ✓`)
+      ):null
+    );
+  });
+
+  const fin=allDone&&!isRO?h('div',{style:{margin:'16px 16px 0',padding:'18px',background:'#fff',borderRadius:'14px',border:'1.5px solid #34C759',textAlign:'center'}},
+    h('div',{style:{fontSize:'20px',fontWeight:700,color:'#34C759',marginBottom:'6px'}},'✓ Exercise complete'),
+    h('div',{style:{fontSize:'13px',color:'#8E8E93',marginBottom:'14px'}},'All sets logged and saved.'),
+    h('button',{onClick:()=>ss({view:'list'}),style:{padding:'12px 28px',borderRadius:'10px',background:'#34C759',border:'none',cursor:'pointer',fontSize:'15px',fontWeight:700,color:'#fff',fontFamily:'inherit'}},'Back to workout')
+  ):null;
+
+  return h('div',{style:{background:'#F2F2F7',minHeight:'100vh'},className:'safeb'},hdr,h('div',{style:{padding:'12px 0 48px'}},...setRows,fin));
+}
+
+// ── NUMPAD OVERLAY ────────────────────────────────────────────────
+function renderNumpad(label,currentVal,onDone,onCancel,col){
+  let val=String(currentVal===0?'':currentVal);
+  const overlay=h('div',{style:{position:'fixed',top:0,left:0,right:0,bottom:0,background:'rgba(0,0,0,0.5)',zIndex:999,display:'flex',flexDirection:'column',justifyContent:'flex-end'}});
+  const panel=h('div',{style:{background:'#fff',borderRadius:'20px 20px 0 0',padding:'16px 16px 32px',boxShadow:'0 -4px 24px rgba(0,0,0,0.15)'}});
+
+  function getDisplay(){return val===''?'0':val;}
+  const display=h('div',{style:{textAlign:'center',marginBottom:'16px'}},
+    h('div',{style:{fontSize:'13px',color:'#8E8E93',marginBottom:'4px'}},label),
+    h('div',{id:'npdisplay',style:{fontSize:'52px',fontWeight:700,color:'#1C1C1E',fontFamily:"'JetBrains Mono',monospace",letterSpacing:'-1px'}},getDisplay()+' lb')
+  );
+
+  function updateDisplay(){
+    const d=document.getElementById('npdisplay');
+    if(d)d.textContent=getDisplay()+' lb';
+  }
+
+  function press(k){
+    if(k==='⌫'){val=val.slice(0,-1);}
+    else if(k==='0'&&val===''){val='';}
+    else if(val.length<4){val+=k;}
+    updateDisplay();
+  }
+
+  const keys=['1','2','3','4','5','6','7','8','9','⌫','0','✓'];
+  const grid=h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:'10px'}});
+  keys.forEach(k=>{
+    const isDone=k==='✓';
+    const isDel=k==='⌫';
+    const btn=h('button',{
+      onClick:()=>{
+        if(isDone){onDone(parseInt(val)||0);overlay.remove();}
+        else if(isDel){press(k);}
+        else{press(k);}
+      },
+      style:{
+        padding:'18px',fontSize:isDone?'22px':isDel?'20px':'24px',
+        fontWeight:700,borderRadius:'14px',border:'none',cursor:'pointer',
+        background:isDone?col:'#F2F2F7',
+        color:isDone?'#fff':isDel?'#FF3B30':'#1C1C1E',
+        fontFamily:'inherit',
+      }
+    },k);
+    grid.appendChild(btn);
+  });
+
+  const cancel=h('button',{
+    onClick:()=>{onCancel();overlay.remove();},
+    style:{width:'100%',marginTop:'10px',padding:'14px',fontSize:'15px',fontWeight:600,borderRadius:'14px',border:'none',cursor:'pointer',background:'#F2F2F7',color:'#8E8E93',fontFamily:'inherit'}
+  },'Cancel');
+
+  panel.appendChild(display);
+  panel.appendChild(grid);
+  panel.appendChild(cancel);
+  overlay.appendChild(panel);
+  document.body.appendChild(overlay);
+}
+
+// ── COUNTER: reps use +/-, weight uses numpad ─────────────────────
+function makeCounter(label,val,onChange,step,isWeight,col){
+  step=step||1;
+  const isW=isWeight||false;
+  if(isW){
+    // Weight: tap to open numpad
+    return h('div',{style:{background:'#F2F2F7',borderRadius:'14px',overflow:'hidden',cursor:'pointer'},
+      onClick:()=>{
+        renderNumpad('Enter weight (lb)',val,(newVal)=>onChange(newVal-val),()=>{},col||'#007AFF');
+      }
+    },
+      h('div',{style:{padding:'12px 14px 4px'}},
+        h('div',{style:{fontSize:'12px',color:'#8E8E93',fontWeight:500}},label),
+        h('div',{style:{fontSize:'38px',fontWeight:700,color:'#1C1C1E',lineHeight:1.1}},val)
+      ),
+      h('div',{style:{borderTop:'1px solid #E5E5EA',padding:'10px',textAlign:'center'}},
+        h('span',{style:{fontSize:'12px',color:'#007AFF',fontWeight:600}},'⌨ Tap to enter')
+      )
+    );
+  }
+  // Reps: keep +/-
+  return h('div',{style:{background:'#F2F2F7',borderRadius:'14px',overflow:'hidden'}},
+    h('div',{style:{padding:'12px 14px 4px'}},
+      h('div',{style:{fontSize:'12px',color:'#8E8E93',fontWeight:500}},label),
+      h('div',{style:{fontSize:'38px',fontWeight:700,color:'#1C1C1E',lineHeight:1.1}},val)
+    ),
+    h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',borderTop:'1px solid #E5E5EA'}},
+      h('button',{className:'sbtn',onClick:()=>onChange(-step),style:{background:'none',border:'none',cursor:'pointer',padding:'14px',fontSize:'24px',color:'#007AFF',borderRight:'1px solid #E5E5EA'}},'−'),
+      h('button',{className:'sbtn',onClick:()=>onChange(step),style:{background:'none',border:'none',cursor:'pointer',padding:'14px',fontSize:'24px',color:'#007AFF'}},'+')
+    )
+  );
+}
+
+// ── RENDER LIST (main view) ───────────────────────────────────────
+function renderList(){
+  const {wo,sd}=ST;
+  const TI=new Date().getDay();
+  const isCW=wo===0,isPW=wo<0,isRO=!isCW;
+  const wd=getWD(wo);
+  const day=WEEK[sd];
+  const tEx=day.blocks.reduce((a,b)=>a+b.exercises.length,0);
+  const wth=Math.max(0,20-wo);
+  const ph=wo<3?'Phase 1':wo<8?'Phase 2':wo<14?'Phase 3':'Race Prep';
+  let exC=0;
+
+  const hdr=h('div',{className:'stickyH'},
+    h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',padding:'14px 20px 8px'}},
+      h('div',null,
+        h('div',{style:{fontSize:'20px',fontWeight:800,color:'#1C1C1E'}},'Training Plan'),
+        h('div',{style:{fontFamily:"'JetBrains Mono',monospace",fontSize:'10px',color:'#8E8E93',marginTop:'2px',letterSpacing:'0.5px'}},'HYROX · SI JOINT · PPL')
+      ),
+      h('div',{style:{textAlign:'right'}},
+        h('div',{style:{fontFamily:"'JetBrains Mono',monospace",fontSize:'13px',fontWeight:700,color:'#FF3B30'}},wth+' wks'),
+        h('div',{style:{fontFamily:"'JetBrains Mono',monospace",fontSize:'10px',color:'#8E8E93',marginTop:'1px'}},'to Hyrox')
+      )
+    ),
+    h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'4px 16px 6px'}},
+      h('button',{className:'wbtn',onClick:()=>ss({wo:wo-1}),style:{background:'#F2F2F7',border:'none',borderRadius:'8px',padding:'6px 14px',cursor:'pointer',fontSize:'18px',color:'#007AFF',fontFamily:'inherit'}},'‹'),
+      h('div',{style:{textAlign:'center'}},
+        h('div',{style:{fontSize:'13px',fontWeight:600,color:'#1C1C1E'}},fmtR(wo)),
+        h('div',{style:{fontFamily:"'JetBrains Mono',monospace",fontSize:'10px',color:isRO?'#FF9500':'#8E8E93',marginTop:'1px'}},(isCW?'current week':isPW?`${Math.abs(wo)} wk ago · read only`:`+${wo} wk ahead`)+' · '+ph)
+      ),
+      h('button',{className:'wbtn',onClick:()=>ss({wo:wo+1}),style:{background:'#F2F2F7',border:'none',borderRadius:'8px',padding:'6px 14px',cursor:'pointer',fontSize:'18px',color:'#007AFF',fontFamily:'inherit'}},'›')
+    ),
+    isRO?h('div',{style:{background:'#FF950015',borderTop:'1px solid #FF950030',padding:'6px 20px'}},h('span',{style:{fontSize:'12px',color:'#FF9500',fontWeight:600}},isPW?'📋 Past week — tap to view logged data':'📅 Future week — preview only')):null,
+    h('div',{style:{display:'grid',gridTemplateColumns:'repeat(7,1fr)',padding:'4px 8px 10px',gap:'4px'}},
+      ...['S','M','T','W','T','F','S'].map((d,i)=>{
+        const isT=isCW&&i===TI,isSel=i===sd;
+        return h('div',{className:'dcell',onClick:()=>ss({sd:i}),style:{textAlign:'center',cursor:'pointer',borderRadius:'10px',padding:'5px 2px',background:isSel?'#007AFF':'transparent'}},
+          h('div',{style:{fontSize:'10px',fontWeight:600,letterSpacing:'0.3px',color:isSel?'rgba(255,255,255,0.8)':'#8E8E93',marginBottom:'2px'}},d),
+          h('div',{style:{fontSize:'15px',fontWeight:(isSel||isT)?700:400,color:isSel?'#fff':isT?'#007AFF':'#3A3A3C'}},wd[i].getDate()),
+          !isSel?h('div',{style:{width:'4px',height:'4px',borderRadius:'50%',background:C[WEEK[i].tag]||'#8E8E93',margin:'3px auto 0',opacity:0.5}}):null
+        );
+      })
+    )
+  );
+
+  const sumCard=h('div',{style:{background:'#fff',margin:'12px 16px',borderRadius:'14px',padding:'14px 16px',display:'flex',justifyContent:'space-between',alignItems:'center'}},
+    h('div',null,
+      h('div',{style:{fontSize:'18px',fontWeight:700,color:'#1C1C1E'}},day.label),
+      h('div',{style:{fontFamily:"'JetBrains Mono',monospace",fontSize:'11px',color:'#8E8E93',marginTop:'2px'}},tEx+' exercises · '+day.duration)
+    ),
+    h('div',{style:{background:(C[day.tag]||'#8E8E93')+'18',color:C[day.tag]||'#8E8E93',border:`1px solid ${(C[day.tag]||'#8E8E93')}33`,fontSize:'11px',fontWeight:700,padding:'4px 12px',borderRadius:'20px'}},day.tag.charAt(0).toUpperCase()+day.tag.slice(1))
+  );
+
+  const blocks=day.blocks.map(block=>{
+    const col=C[block.type],lbl=BL[block.type];
+    const rows=block.exercises.map((ex,ei)=>{
+      exC++;const num=exC,isLast=ei===block.exercises.length-1;
+      // Set type badge
+      let badge='';
+      if(ex.setType==='restpause')badge='REST PAUSE';
+      else if(ex.setType==='compound')badge='COMPOUND SET';
+      else if(ex.setType==='ladder')badge='LADDER';
+      else if(ex.setType==='pyramid')badge='PYRAMID';
+
+      const setCount=ex.setType==='ladder'?ex.ladder.length:ex.sets.length;
+
+      return h('div',{className:'ex-row',onClick:()=>openEx(ex,col),style:{display:'flex',alignItems:'center',gap:'12px',padding:'12px 14px',borderBottom:isLast?'none':'1px solid #F2F2F7',cursor:'pointer',background:'#fff'}},
+        h('div',{style:{width:'56px',height:'56px',borderRadius:'10px',flexShrink:0,background:col+'18',border:`1px solid ${col}22`,display:'flex',alignItems:'center',justifyContent:'center'}},
+          h('div',{style:{fontSize:'13px',fontWeight:800,color:col,fontFamily:"'JetBrains Mono',monospace"}},num)
+        ),
+        h('div',{style:{flex:1,minWidth:0}},
+          h('div',{style:{fontSize:'15px',fontWeight:600,color:'#1C1C1E',lineHeight:1.2,marginBottom:'2px'}},ex.name),
+          badge?h('div',{style:{display:'inline-block',fontSize:'9px',fontWeight:800,color:col,background:col+'15',border:`1px solid ${col}30`,borderRadius:'4px',padding:'1px 6px',marginBottom:'3px',letterSpacing:'0.5px'}},badge):null,
+          h('div',{style:{fontSize:'11px',color:'#8E8E93',fontFamily:"'JetBrains Mono',monospace"}},setCount+' sets'),
+          ex.detail?h('div',{style:{fontSize:'10px',color:'#AEAEB2',marginTop:'1px',lineHeight:1.3}},ex.detail.slice(0,70)+(ex.detail.length>70?'…':'')):null
+        ),
+        // Completion check
+        (()=>{
+          if(isRO)return h('div',{style:{fontSize:'10px',color:'#FF9500',fontWeight:600,background:'#FF950015',padding:'3px 8px',borderRadius:'6px',flexShrink:0}},'view');
+          const saved=load(wo,sd,ex.name);
+          const isDone=saved&&saved.length>0&&saved.every(s=>s.done);
+          if(isDone)return h('div',{style:{width:'28px',height:'28px',borderRadius:'50%',background:'#34C759',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},
+            h('span',{style:{color:'#fff',fontSize:'14px',fontWeight:700}},'✓')
+          );
+          return h('div',{style:{color:'#C7C7CC',fontSize:'20px',flexShrink:0}},'›');
+        })()
+      );
+    });
+    return h('div',{style:{marginBottom:'8px'}},
+      h('div',{style:{padding:'10px 20px 6px',display:'flex',flexDirection:'column',gap:'2px'}},
+        h('div',{style:{display:'flex',alignItems:'center',gap:'8px'}},
+          h('div',{style:{width:'3px',height:'16px',background:col,borderRadius:'2px',flexShrink:0}}),
+          h('div',{style:{fontSize:'13px',fontWeight:700,color:'#1C1C1E'}},lbl)
+        ),
+        block.note?h('div',{style:{fontSize:'11px',color:'#8E8E93',lineHeight:1.4,marginTop:'2px'}},block.note):null
+      ),
+      h('div',{style:{background:'#fff',borderRadius:'14px',margin:'0 16px',overflow:'hidden'}},...rows)
+    );
+  });
+
+  return h('div',null,hdr,h('div',{style:{paddingBottom:'48px'},className:'safeb'},sumCard,...blocks));
+}
+
+// ── MAIN RENDER ───────────────────────────────────────────────────
+// Keep both views in DOM at all times — just show/hide
+// This preserves scroll position perfectly without any scroll manipulation
+
+let listMounted=false;
+
+function render(){
+  const listDiv=document.getElementById('view-list');
+  const detailDiv=document.getElementById('view-detail');
+
+  if(ST.view==='list'){
+    detailDiv.style.display='none';
+    listDiv.style.display='block';
+    if(!listMounted||ST._listDirty){
+      listDiv.innerHTML='';
+      listDiv.appendChild(renderList());
+      listMounted=true;
+      ST._listDirty=false;
+    }
+  } else {
+    listDiv.style.display='none';
+    detailDiv.style.display='block';
+    detailDiv.innerHTML='';
+    detailDiv.appendChild(renderDetail());
+    // Scroll detail container to top
+    detailDiv.scrollTop=0;
+  }
+}
+
+function ss(p){
+  // Mark list dirty if day or week changed
+  if(p.sd!==undefined&&p.sd!==ST.sd)p._listDirty=true;
+  if(p.wo!==undefined&&p.wo!==ST.wo)p._listDirty=true;
+  // When going back to list from detail, force list rebuild so checkmarks update
+  if(p.view==='list'&&ST.view==='detail')p._listDirty=true;
+  Object.assign(ST,p);
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
